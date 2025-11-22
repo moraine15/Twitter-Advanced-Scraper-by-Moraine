@@ -18,7 +18,7 @@ def print_signature():
     print(" [✓] DATA SCRAPING COMPLETED SUCCESSFULLY")
     print(" [✓] Coded & maintained by: Moraine")
     print(" [✓] GitHub: https://github.com/moraine15")
-    print("="*60 + "\n")
+    print("="*60 +"\n")
 
 def scrape_twitter_data():
     """
