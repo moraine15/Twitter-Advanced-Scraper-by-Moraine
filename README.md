@@ -22,17 +22,11 @@ Follow these steps to get the scraper running in minutes.
 
 ### 1\. Prerequisites
 
-Make sure you have **Python 3.x** installed. You will also need an API Key from `twitterapi.io` (Don't worry, it's easy).
+Use Python 3 with the packages below.
 
-### 2\. Get Your API Key
+### 2. Choose an X search provider
 
-This tool uses a third-party API provider to bypass the expensive official Twitter/X Enterprise API.
-
-1.  Go to **[TwitterAPI.io](https://twitterapi.io/)**.
-2.  Sign up for an account (Free tier is available for testing).
-3.  Navigate to your **Dashboard**.
-4.  Copy your `API Key` (It usually looks like a long random string).
-5.  Keep this key safe\!
+[TwitterAPI.io](https://twitterapi.io/) permanently closed on 2026-12-19. The legacy path reads `TWITTERAPI_IO_KEY`. To use Blipbird, set `SCRAPER_X_PROVIDER=blipbird` and `BLIPBIRD_API_KEY` in the environment. Unset both to roll back. Never put a key in the script.
 
 ### 3\. Installation
 
@@ -58,14 +52,9 @@ pip install -r requirements.txt
 
 Open the `twitter_scraper.py` file in your favorite code editor (VS Code, PyCharm, Notepad++).
 
-### Step 1: Paste your API Key
+### Step 1. Check the search settings
 
-Find the configuration section at the top and paste your key:
-
-```python
-# --- USER CONFIGURATION ---
-API_KEY = "PASTE_YOUR_API_KEY_HERE" 
-```
+Blipbird uses Latest search with `lang:id`. Results are billed per post returned, including the unused part of the final page. `TARGET_TOTAL` caps the rows written to Excel. Rate-limit retries stop after three retries per page.
 
 ### Step 2: Set Your Target & Keywords
 

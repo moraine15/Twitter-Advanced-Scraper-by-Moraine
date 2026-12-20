@@ -1,3 +1,4 @@
+import os
 import requests
 import pandas as pd
 import time
@@ -28,7 +29,12 @@ def scrape_twitter_data():
     # ---------------------------------------------------------
     # KONFIGURASI PENGGUNA
     # ---------------------------------------------------------
-    API_KEY = "YOUR_API_KEY_HERE"  # <--- Masukkan API Key Anda di sini
+    blipbird = os.getenv("SCRAPER_X_PROVIDER") == "blipbird"
+    key_name = "BLIPBIRD_API_KEY" if blipbird else "TWITTERAPI_IO_KEY"
+    api_key = os.getenv(key_name, "").strip()
+    if not api_key:
+        print(f"[!] Atur {key_name} sebelum menjalankan scraper.")
+        return
     TARGET_TOTAL = 500             # Jumlah target tweet
     OUTPUT_FILE = "hasil_scraping.xlsx" # Nama file output
 
@@ -39,7 +45,8 @@ def scrape_twitter_data():
         '"keyword_tiga"'
     ]
     
-    url = "https://api.twitterapi.io/twitter/tweet/advanced_search"
+    host = "api.blipbird.com" if blipbird else "api.twitterapi.io"
+    url = f"https://{host}/twitter/tweet/advanced_search"
 
     # ---------------------------------------------------------
     # LOGIKA PROGRAM
@@ -51,13 +58,15 @@ def scrape_twitter_data():
     print(f"[*] Query Pencarian: {query_string}\n")
 
     headers = {
-        "X-API-Key": API_KEY,
+        "X-API-Key": api_key,
         "Content-Type": "application/json"
     }
 
     all_tweets_data = []
     next_cursor = None
     fetched_count = 0
+    seen_cursors = set()
+    retries = 0
 
     while fetched_count < TARGET_TOTAL:
         payload = {
@@ -66,22 +75,29 @@ def scrape_twitter_data():
             "language": "id"
         }
 
+        if blipbird:
+            payload = {"query": f"({query_string}) lang:id", "queryType": "Latest"}
         if next_cursor:
             payload["cursor"] = next_cursor
 
         try:
             print(f" -> Sedang mengambil data... (Total terkumpul: {fetched_count})")
 
-            response = requests.get(url, headers=headers, params=payload)
+            response = requests.get(url, headers=headers, params=payload, timeout=30, allow_redirects=False)
 
             # --- Handle Rate Limit (429) ---
             if response.status_code == 429:
+                if retries >= 3:
+                    print(" [!] Batas percobaan ulang tercapai.")
+                    break
+                retries += 1
                 print(" [!] Terkena batas kecepatan (Rate Limit). Menunggu 15 detik...")
                 time.sleep(15)
                 continue 
 
             # --- Handle Sukses (200) ---
             if response.status_code == 200:
+                retries = 0
                 data = response.json()
                 tweets = data.get('tweets', [])
 
@@ -89,16 +105,18 @@ def scrape_twitter_data():
                     print(" [!] Tidak ada data lagi yang ditemukan.")
                     break
 
-                for tweet in tweets:
-                    user_data = tweet.get('user', {})
+                for tweet in tweets[:TARGET_TOTAL - fetched_count]:
+                    user_data = tweet.get("author") or tweet.get("user") or {}
+                    username = user_data.get("userName") or user_data.get("username")
+                    tweet_id = tweet.get("id") or tweet.get("id_str")
                     tweet_info = {
-                        'Username': user_data.get('username'),
+                        'Username': username,
                         'Nama Akun': user_data.get('name'),
-                        'Tanggal': tweet.get('created_at'),
+                        'Tanggal': tweet.get('createdAt') or tweet.get('created_at'),
                         'Isi Tweet': tweet.get('text'),
-                        'Likes': tweet.get('favorite_count', 0),
-                        'Retweets': tweet.get('retweet_count', 0),
-                        'Url': f"https://twitter.com/{user_data.get('username')}/status/{tweet.get('id_str')}"
+                        'Likes': tweet.get('likeCount', tweet.get('favorite_count', 0)),
+                        'Retweets': tweet.get('retweetCount', tweet.get('retweet_count', 0)),
+                        'Url': tweet.get('url') or f"https://twitter.com/{username}/status/{tweet_id}"
                     }
                     all_tweets_data.append(tweet_info)
 
@@ -106,7 +124,10 @@ def scrape_twitter_data():
                 new_cursor = data.get('next_cursor')
                 has_next = data.get('has_next_page')
 
+                if new_cursor in seen_cursors or fetched_count >= TARGET_TOTAL:
+                    break
                 if new_cursor and has_next:
+                    seen_cursors.add(new_cursor)
                     next_cursor = new_cursor
                 else:
                     print(" [!] Halaman terakhir telah dicapai.")
